@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Retro Snake+</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+
+<style>
+:root{
+  --bg:#0b1b0b;
+  --screen:#163816;
+  --snake:#9dff9d;
+  --food:#eaffea;
+  --text:#b8ffb8;
+}
+body{
+  margin:0;
+  background:#000;
+  font-family:Courier New, monospace;
+  color:var(--text);
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  height:100vh;
+}
+.wrapper{
+  background:var(--bg);
+  padding:14px;
+  border-radius:18px;
+  box-shadow:0 0 30px #0f0;
+  max-width:360px;
+  width:100%;
+  text-align:center;
+}
+canvas{
+  background:var(--screen);
+  width:100%;
+  max-width:320px;
+  aspect-ratio:1;
+  border-radius:10px;
+}
+select,button{
+  background:#0a1a0a;
+  color:var(--text);
+  border:1px solid #2fff2f;
+  border-radius:8px;
+  padding:6px 10px;
+  margin:4px;
+}
+.controls{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:6px;
+  margin-top:10px;
+}
+.popup{
+  position:absolute;
+  inset:0;
+  background:#000c;
+  display:none;
+  align-items:center;
+  justify-content:center;
+}
+.popup-content{
+  background:#0b1b0b;
+  border:2px solid #2fff2f;
+  padding:20px;
+  border-radius:14px;
+}
+
+
+<link rel="manifest" href="manifest.json">
+<script>
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('service-worker.js')
+    .then(() => console.log('Service Worker registered'))
+    .catch(err => console.log('SW registration failed:', err));
+}
+</script>
+
+</style>
+</head>
+
+<body>
+<div class="wrapper">
+  <h3>RETRO SNAKE+</h3>
+
+  <div>
+    <select id="difficulty">
+      <option value="easy">Easy</option>
+      <option value="medium">Medium</option>
+      <option value="hard">Hard</option>
+    </select>
+    <select id="theme" onchange="setTheme()">
+      <option value="classic">Classic</option>
+      <option value="neon">Neon</option>
+      <option value="dark">Dark</option>
+    </select>
+    <button onclick="startGame()">Start</button>
+    <button onclick="togglePause()">Pause</button>
+    <button onclick="toggleSound()">🔊</button>
+  </div>
+
+  <p>
+    Score: <span id="score">0</span> |
+    Level: <span id="level">1</span> |
+    High: <span id="high">0</span>
+  </p>
+
+  <div style="position:relative">
+    <canvas id="game" width="320" height="320"></canvas>
+    <div class="popup" id="gameOver">
+      <div class="popup-content">
+        <h3>GAME OVER</h3>
+        <p>Score: <span id="finalScore"></span></p>
+        <button onclick="startGame()">Restart</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div></div><button onclick="setDir(0,-1)">⬆️</button><div></div>
+    <button onclick="setDir(-1,0)">⬅️</button>
+    <button onclick="setDir(0,1)">⬇️</button>
+    <button onclick="setDir(1,0)">➡️</button>
+  </div>
+</div>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+const grid=16;
+const cells=canvas.width/grid;
+
+let snake,food,dx,dy,score,level,speed,loop,paused=false,running=false;
+let obstacles=[];
+let soundOn=true;
+
+const highEl=document.getElementById("high");
+highEl.textContent=localStorage.getItem("highScore")||0;
+
+const beepEat=new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=");
+const beepOver=new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=");
+
+function toggleSound(){soundOn=!soundOn}
+
+function setTheme(){
+ const t=document.getElementById("theme").value;
+ if(t==="classic") document.documentElement.style.setProperty('--screen','#163816');
+ if(t==="neon") document.documentElement.style.setProperty('--screen','#001f2f');
+ if(t==="dark") document.documentElement.style.setProperty('--screen','#050505');
+}
+
+function startGame(){
+ clearInterval(loop);
+ document.getElementById("gameOver").style.display="none";
+ score=0; level=1;
+ document.getElementById("score").textContent=score;
+ document.getElementById("level").textContent=level;
+
+ snake=[];
+ for(let i=0;i<5;i++) snake.push({x:10*grid-i*grid,y:10*grid});
+ dx=grid; dy=0;
+ obstacles=[];
+ food=spawnFood();
+ speed=getSpeed();
+ paused=false; running=true;
+ loop=setInterval(draw,speed);
+}
+
+function getSpeed(){
+ const d=document.getElementById("difficulty").value;
+ return d==="easy"?220:d==="medium"?170:130;
+}
+
+function togglePause(){ if(running) paused=!paused }
+
+function spawnFood(){
+ let f;
+ do{
+   f={x:Math.floor(Math.random()*cells)*grid,y:Math.floor(Math.random()*cells)*grid};
+ }while(snake.concat(obstacles).some(s=>s.x===f.x&&s.y===f.y));
+ return f;
+}
+
+function spawnObstacles(){
+ obstacles=[];
+ for(let i=0;i<level;i++){
+   obstacles.push({
+     x:Math.floor(Math.random()*cells)*grid,
+     y:Math.floor(Math.random()*cells)*grid
+   });
+ }
+}
+
+function draw(){
+ if(paused) return;
+
+ ctx.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--screen');
+ ctx.fillRect(0,0,canvas.width,canvas.height);
+
+ // obstacles
+ ctx.fillStyle="#4f7";
+ obstacles.forEach(o=>ctx.fillRect(o.x,o.y,grid,grid));
+
+ // food
+ ctx.fillStyle="#dff";
+ ctx.beginPath();
+ ctx.arc(food.x+8,food.y+8,5,0,Math.PI*2);
+ ctx.fill();
+
+ // snake
+ snake.forEach((s,i)=>{
+   ctx.fillStyle=i===0?"#fff":"#9dff9d";
+   ctx.beginPath();
+   ctx.arc(s.x+8,s.y+8,i===0?8:6,0,Math.PI*2);
+   ctx.fill();
+ });
+
+ let head={x:snake[0].x+dx,y:snake[0].y+dy};
+
+ if(head.x<0||head.y<0||head.x>=canvas.width||head.y>=canvas.height) return endGame();
+ if(snake.some(s=>s.x===head.x&&s.y===head.y)) return endGame();
+ if(obstacles.some(o=>o.x===head.x&&o.y===head.y)) return endGame();
+
+ snake.unshift(head);
+
+ if(head.x===food.x&&head.y===food.y){
+   score++;
+   document.getElementById("score").textContent=score;
+   if(soundOn) beepEat.play();
+   if(navigator.vibrate) navigator.vibrate(40);
+   food=spawnFood();
+
+   if(score%5===0){
+     level++;
+     document.getElementById("level").textContent=level;
+     spawnObstacles();
+     speed=Math.max(70,speed-10);
+     clearInterval(loop);
+     loop=setInterval(draw,speed);
+   }
+ }else snake.pop();
+}
+
+function endGame(){
+ clearInterval(loop);
+ running=false;
+ if(soundOn) beepOver.play();
+ if(navigator.vibrate) navigator.vibrate([100,50,100]);
+
+ document.getElementById("finalScore").textContent=score;
+ let high=localStorage.getItem("highScore")||0;
+ if(score>high){localStorage.setItem("highScore",score);highEl.textContent=score;}
+ document.getElementById("gameOver").style.display="flex";
+}
+
+function setDir(x,y){
+ if((x!==0&&dx===0)||(y!==0&&dy===0)){dx=x*grid;dy=y*grid;}
+}
+
+document.addEventListener("keydown",e=>{
+ if(e.key==="ArrowUp") setDir(0,-1);
+ if(e.key==="ArrowDown") setDir(0,1);
+ if(e.key==="ArrowLeft") setDir(-1,0);
+ if(e.key==="ArrowRight") setDir(1,0);
+});
+</script>
+</body>
+</html>
+
