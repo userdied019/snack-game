@@ -2,15 +2,16 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>Retro Snake+</title>
-<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Retro Snake+ Submission</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="manifest" href="manifest.json">
 
 <style>
 :root{
   --bg:#0b1b0b;
   --screen:#163816;
-  --snake:#9dff9d;
-  --food:#eaffea;
+  --snake1:#9dff9d;
+  --snake2:#ff9d9d;
   --text:#b8ffb8;
 }
 body{
@@ -67,205 +68,186 @@ select,button{
   padding:20px;
   border-radius:14px;
 }
-
-
-<link rel="manifest" href="manifest.json">
-<script>
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('service-worker.js')
-    .then(() => console.log('Service Worker registered'))
-    .catch(err => console.log('SW registration failed:', err));
-}
-</script>
-
 </style>
 </head>
 
 <body>
 <div class="wrapper">
-  <h3>RETRO SNAKE+</h3>
+<h3>RETRO SNAKE+</h3>
 
-  <div>
-    <select id="difficulty">
-      <option value="easy">Easy</option>
-      <option value="medium">Medium</option>
-      <option value="hard">Hard</option>
-    </select>
-    <select id="theme" onchange="setTheme()">
-      <option value="classic">Classic</option>
-      <option value="neon">Neon</option>
-      <option value="dark">Dark</option>
-    </select>
-    <button onclick="startGame()">Start</button>
-    <button onclick="togglePause()">Pause</button>
-    <button onclick="toggleSound()">🔊</button>
-  </div>
+<div>
+<select id="difficulty">
+<option value="easy">Easy</option>
+<option value="medium">Medium</option>
+<option value="hard">Hard</option>
+</select>
+<button onclick="startGame()">Start</button>
+<button onclick="togglePause()">Pause</button>
+</div>
 
-  <p>
-    Score: <span id="score">0</span> |
-    Level: <span id="level">1</span> |
-    High: <span id="high">0</span>
-  </p>
+<p>
+P1: <span id="score1">0</span> |
+P2: <span id="score2">0</span> |
+High: <span id="high">0</span>
+</p>
 
-  <div style="position:relative">
-    <canvas id="game" width="320" height="320"></canvas>
-    <div class="popup" id="gameOver">
-      <div class="popup-content">
-        <h3>GAME OVER</h3>
-        <p>Score: <span id="finalScore"></span></p>
-        <button onclick="startGame()">Restart</button>
-      </div>
-    </div>
-  </div>
+<div style="position:relative">
+<canvas id="game" width="320" height="320"></canvas>
+<div class="popup" id="gameOver">
+<div class="popup-content">
+<h3>GAME OVER</h3>
+<p>P1: <span id="finalScore1"></span> | P2: <span id="finalScore2"></span></p>
+<button onclick="startGame()">Restart</button>
+</div>
+</div>
+</div>
 
-  <div class="controls">
-    <div></div><button onclick="setDir(0,-1)">⬆️</button><div></div>
-    <button onclick="setDir(-1,0)">⬅️</button>
-    <button onclick="setDir(0,1)">⬇️</button>
-    <button onclick="setDir(1,0)">➡️</button>
-  </div>
+<div class="controls">
+<div></div><button onclick="setDirP1(0,-1)">⬆️</button><div></div>
+<button onclick="setDirP1(-1,0)">⬅️</button>
+<button onclick="setDirP1(0,1)">⬇️</button>
+<button onclick="setDirP1(1,0)">➡️</button>
+
+<div></div><button onclick="setDirP2(0,-1)">W</button><div></div>
+<button onclick="setDirP2(-1,0)">A</button>
+<button onclick="setDirP2(0,1)">S</button>
+<button onclick="setDirP2(1,0)">D</button>
+</div>
 </div>
 
 <script>
-const canvas=document.getElementById("game");
-const ctx=canvas.getContext("2d");
-const grid=16;
-const cells=canvas.width/grid;
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const grid = 16;
+const cells = canvas.width / grid;
 
-let snake,food,dx,dy,score,level,speed,loop,paused=false,running=false;
-let obstacles=[];
-let soundOn=true;
+let snake1, snake2, food;
+let dx1, dy1, dx2, dy2;
+let score1, score2, loop;
+let paused=false, running=false;
 
 const highEl=document.getElementById("high");
 highEl.textContent=localStorage.getItem("highScore")||0;
 
-const beepEat=new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=");
-const beepOver=new Audio("data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=");
+function getSpeed(){
+ const d=document.getElementById("difficulty").value;
+ return d==="easy"?220:d==="medium"?160:120;
+}
 
-function toggleSound(){soundOn=!soundOn}
-
-function setTheme(){
- const t=document.getElementById("theme").value;
- if(t==="classic") document.documentElement.style.setProperty('--screen','#163816');
- if(t==="neon") document.documentElement.style.setProperty('--screen','#001f2f');
- if(t==="dark") document.documentElement.style.setProperty('--screen','#050505');
+function safeSpawn(){
+ let p;
+ do{
+  p={
+   x:Math.floor(Math.random()*cells)*grid,
+   y:Math.floor(Math.random()*cells)*grid
+  };
+ }while(
+  snake1.some(s=>s.x===p.x && s.y===p.y) ||
+  snake2.some(s=>s.x===p.x && s.y===p.y)
+ );
+ return p;
 }
 
 function startGame(){
  clearInterval(loop);
  document.getElementById("gameOver").style.display="none";
- score=0; level=1;
- document.getElementById("score").textContent=score;
- document.getElementById("level").textContent=level;
 
- snake=[];
- for(let i=0;i<5;i++) snake.push({x:10*grid-i*grid,y:10*grid});
- dx=grid; dy=0;
- obstacles=[];
- food=spawnFood();
- speed=getSpeed();
- paused=false; running=true;
- loop=setInterval(draw,speed);
-}
+ score1=0; score2=0;
+ document.getElementById("score1").textContent=0;
+ document.getElementById("score2").textContent=0;
 
-function getSpeed(){
- const d=document.getElementById("difficulty").value;
- return d==="easy"?220:d==="medium"?170:130;
-}
-
-function togglePause(){ if(running) paused=!paused }
-
-function spawnFood(){
- let f;
- do{
-   f={x:Math.floor(Math.random()*cells)*grid,y:Math.floor(Math.random()*cells)*grid};
- }while(snake.concat(obstacles).some(s=>s.x===f.x&&s.y===f.y));
- return f;
-}
-
-function spawnObstacles(){
- obstacles=[];
- for(let i=0;i<level;i++){
-   obstacles.push({
-     x:Math.floor(Math.random()*cells)*grid,
-     y:Math.floor(Math.random()*cells)*grid
-   });
+ snake1=[]; snake2=[];
+ for(let i=0;i<5;i++){
+  snake1.push({x:5*grid-i*grid,y:5*grid});
+  snake2.push({x:5*grid-i*grid,y:10*grid});
  }
+
+ dx1=grid; dy1=0;
+ dx2=grid; dy2=0;
+
+ food=safeSpawn();
+ paused=false; running=true;
+ loop=setInterval(draw,getSpeed());
+}
+
+function togglePause(){
+ if(running) paused=!paused;
 }
 
 function draw(){
  if(paused) return;
 
- ctx.fillStyle=getComputedStyle(document.documentElement).getPropertyValue('--screen');
+ ctx.fillStyle="#163816";
  ctx.fillRect(0,0,canvas.width,canvas.height);
 
- // obstacles
- ctx.fillStyle="#4f7";
- obstacles.forEach(o=>ctx.fillRect(o.x,o.y,grid,grid));
-
- // food
  ctx.fillStyle="#dff";
  ctx.beginPath();
  ctx.arc(food.x+8,food.y+8,5,0,Math.PI*2);
  ctx.fill();
 
- // snake
- snake.forEach((s,i)=>{
-   ctx.fillStyle=i===0?"#fff":"#9dff9d";
-   ctx.beginPath();
-   ctx.arc(s.x+8,s.y+8,i===0?8:6,0,Math.PI*2);
-   ctx.fill();
+ snake1.forEach((s,i)=>{
+  ctx.fillStyle=i===0?"#fff":"#9dff9d";
+  ctx.fillRect(s.x,s.y,grid,grid);
+ });
+ snake2.forEach((s,i)=>{
+  ctx.fillStyle=i===0?"#fff":"#ff9d9d";
+  ctx.fillRect(s.x,s.y,grid,grid);
  });
 
- let head={x:snake[0].x+dx,y:snake[0].y+dy};
+ let h1={x:snake1[0].x+dx1,y:snake1[0].y+dy1};
+ let h2={x:snake2[0].x+dx2,y:snake2[0].y+dy2};
 
- if(head.x<0||head.y<0||head.x>=canvas.width||head.y>=canvas.height) return endGame();
- if(snake.some(s=>s.x===head.x&&s.y===head.y)) return endGame();
- if(obstacles.some(o=>o.x===head.x&&o.y===head.y)) return endGame();
+ if(hit(h1,snake1)||wall(h1)) return endGame();
+ if(hit(h2,snake2)||wall(h2)) return endGame();
 
- snake.unshift(head);
+ snake1.unshift(h1);
+ snake2.unshift(h2);
 
- if(head.x===food.x&&head.y===food.y){
-   score++;
-   document.getElementById("score").textContent=score;
-   if(soundOn) beepEat.play();
-   if(navigator.vibrate) navigator.vibrate(40);
-   food=spawnFood();
+ if(h1.x===food.x&&h1.y===food.y){score1++;food=safeSpawn();}
+ else snake1.pop();
 
-   if(score%5===0){
-     level++;
-     document.getElementById("level").textContent=level;
-     spawnObstacles();
-     speed=Math.max(70,speed-10);
-     clearInterval(loop);
-     loop=setInterval(draw,speed);
-   }
- }else snake.pop();
+ if(h2.x===food.x&&h2.y===food.y){score2++;food=safeSpawn();}
+ else snake2.pop();
+
+ document.getElementById("score1").textContent=score1;
+ document.getElementById("score2").textContent=score2;
+}
+
+function hit(head,snake){
+ return snake.some((s,i)=>i>0&&s.x===head.x&&s.y===head.y);
+}
+function wall(h){
+ return h.x<0||h.y<0||h.x>=canvas.width||h.y>=canvas.height;
 }
 
 function endGame(){
  clearInterval(loop);
  running=false;
- if(soundOn) beepOver.play();
- if(navigator.vibrate) navigator.vibrate([100,50,100]);
-
- document.getElementById("finalScore").textContent=score;
- let high=localStorage.getItem("highScore")||0;
- if(score>high){localStorage.setItem("highScore",score);highEl.textContent=score;}
+ document.getElementById("finalScore1").textContent=score1;
+ document.getElementById("finalScore2").textContent=score2;
+ let high=Math.max(score1,score2,localStorage.getItem("highScore")||0);
+ localStorage.setItem("highScore",high);
+ highEl.textContent=high;
  document.getElementById("gameOver").style.display="flex";
 }
 
-function setDir(x,y){
- if((x!==0&&dx===0)||(y!==0&&dy===0)){dx=x*grid;dy=y*grid;}
+function setDirP1(x,y){
+ if((x!==0&&dx1===0)||(y!==0&&dy1===0)){dx1=x*grid;dy1=y*grid;}
+}
+function setDirP2(x,y){
+ if((x!==0&&dx2===0)||(y!==0&&dy2===0)){dx2=x*grid;dy2=y*grid;}
 }
 
 document.addEventListener("keydown",e=>{
- if(e.key==="ArrowUp") setDir(0,-1);
- if(e.key==="ArrowDown") setDir(0,1);
- if(e.key==="ArrowLeft") setDir(-1,0);
- if(e.key==="ArrowRight") setDir(1,0);
+ if(e.key==="ArrowUp") setDirP1(0,-1);
+ if(e.key==="ArrowDown") setDirP1(0,1);
+ if(e.key==="ArrowLeft") setDirP1(-1,0);
+ if(e.key==="ArrowRight") setDirP1(1,0);
+ if(e.key==="w") setDirP2(0,-1);
+ if(e.key==="s") setDirP2(0,1);
+ if(e.key==="a") setDirP2(-1,0);
+ if(e.key==="d") setDirP2(1,0);
 });
 </script>
 </body>
 </html>
-
