@@ -2,252 +2,210 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>Retro Snake+ Submission</title>
+<title>Classic Snake</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="manifest" href="manifest.json">
 
 <style>
-:root{
-  --bg:#0b1b0b;
-  --screen:#163816;
-  --snake1:#9dff9d;
-  --snake2:#ff9d9d;
-  --text:#b8ffb8;
-}
 body{
   margin:0;
   background:#000;
-  font-family:Courier New, monospace;
-  color:var(--text);
+  color:#0f0;
+  font-family:monospace;
   display:flex;
   justify-content:center;
   align-items:center;
   height:100vh;
 }
-.wrapper{
-  background:var(--bg);
+.box{
+  background:#081808;
   padding:14px;
-  border-radius:18px;
-  box-shadow:0 0 30px #0f0;
-  max-width:360px;
-  width:100%;
+  border-radius:16px;
+  box-shadow:0 0 25px #0f0;
   text-align:center;
 }
 canvas{
-  background:var(--screen);
-  width:100%;
-  max-width:320px;
-  aspect-ratio:1;
+  background:#003300;
+  width:300px;
+  height:300px;
   border-radius:10px;
 }
-select,button{
-  background:#0a1a0a;
-  color:var(--text);
-  border:1px solid #2fff2f;
-  border-radius:8px;
-  padding:6px 10px;
+button,select{
   margin:4px;
-}
-.controls{
-  display:grid;
-  grid-template-columns:repeat(3,1fr);
-  gap:6px;
-  margin-top:10px;
+  padding:6px 12px;
+  background:#000;
+  color:#0f0;
+  border:1px solid #0f0;
 }
 .popup{
   position:absolute;
   inset:0;
   background:#000c;
   display:none;
-  align-items:center;
   justify-content:center;
+  align-items:center;
 }
-.popup-content{
-  background:#0b1b0b;
-  border:2px solid #2fff2f;
+.popup div{
+  background:#081808;
   padding:20px;
-  border-radius:14px;
+  border:2px solid #0f0;
+  border-radius:12px;
 }
 </style>
 </head>
 
 <body>
-<div class="wrapper">
-<h3>RETRO SNAKE+</h3>
-
-<div>
-<select id="difficulty">
-<option value="easy">Easy</option>
-<option value="medium">Medium</option>
-<option value="hard">Hard</option>
-</select>
-<button onclick="startGame()">Start</button>
-<button onclick="togglePause()">Pause</button>
-</div>
+<div class="box">
+<h3>Classic Snake</h3>
 
 <p>
-P1: <span id="score1">0</span> |
-P2: <span id="score2">0</span> |
+Score: <span id="score">0</span> |
 High: <span id="high">0</span>
 </p>
 
+<select id="level">
+<option value="easy">Easy</option>
+<option value="medium">Medium</option>
+<option value="hard">Hard</option>
+</select><br>
+
+<button onclick="start()">Start</button>
+<button onclick="pause()">Pause</button>
+<button onclick="toggleSound()">🔊</button>
+
 <div style="position:relative">
-<canvas id="game" width="320" height="320"></canvas>
-<div class="popup" id="gameOver">
-<div class="popup-content">
-<h3>GAME OVER</h3>
-<p>P1: <span id="finalScore1"></span> | P2: <span id="finalScore2"></span></p>
-<button onclick="startGame()">Restart</button>
+<canvas id="c" width="300" height="300"></canvas>
+<div class="popup" id="over">
+  <div>
+    <h3>GAME OVER</h3>
+    <button onclick="start()">Restart</button>
+  </div>
 </div>
-</div>
-</div>
-
-<div class="controls">
-<div></div><button onclick="setDirP1(0,-1)">⬆️</button><div></div>
-<button onclick="setDirP1(-1,0)">⬅️</button>
-<button onclick="setDirP1(0,1)">⬇️</button>
-<button onclick="setDirP1(1,0)">➡️</button>
-
-<div></div><button onclick="setDirP2(0,-1)">W</button><div></div>
-<button onclick="setDirP2(-1,0)">A</button>
-<button onclick="setDirP2(0,1)">S</button>
-<button onclick="setDirP2(1,0)">D</button>
 </div>
 </div>
 
 <script>
-const canvas = document.getElementById("game");
-const ctx = canvas.getContext("2d");
-const grid = 16;
-const cells = canvas.width / grid;
+const c=document.getElementById("c");
+const ctx=c.getContext("2d");
+const g=15;
+let snake,food,dx,dy,run,paused=false,score=0,speed=200;
+let soundOn=true;
 
-let snake1, snake2, food;
-let dx1, dy1, dx2, dy2;
-let score1, score2, loop;
-let paused=false, running=false;
+const eatSound=new Audio("https://assets.mixkit.co/active_storage/sfx/2568/2568-preview.mp3");
+const overSound=new Audio("https://assets.mixkit.co/active_storage/sfx/2220/2220-preview.mp3");
 
-const highEl=document.getElementById("high");
-highEl.textContent=localStorage.getItem("highScore")||0;
+document.getElementById("high").innerText=
+ localStorage.getItem("highScore")||0;
+
+function toggleSound(){
+ soundOn=!soundOn;
+}
 
 function getSpeed(){
- const d=document.getElementById("difficulty").value;
- return d==="easy"?220:d==="medium"?160:120;
+ const l=document.getElementById("level").value;
+ return l==="easy"?220:l==="medium"?170:130;
 }
 
-function safeSpawn(){
- let p;
- do{
-  p={
-   x:Math.floor(Math.random()*cells)*grid,
-   y:Math.floor(Math.random()*cells)*grid
-  };
- }while(
-  snake1.some(s=>s.x===p.x && s.y===p.y) ||
-  snake2.some(s=>s.x===p.x && s.y===p.y)
- );
- return p;
+function start(){
+ clearInterval(run);
+ document.getElementById("over").style.display="none";
+ score=0;
+ speed=getSpeed();
+ snake=[{x:5,y:5},{x:4,y:5},{x:3,y:5}];
+ dx=1;dy=0;
+ spawnFood();
+ paused=false;
+ run=setInterval(draw,speed);
 }
 
-function startGame(){
- clearInterval(loop);
- document.getElementById("gameOver").style.display="none";
+function pause(){ paused=!paused }
 
- score1=0; score2=0;
- document.getElementById("score1").textContent=0;
- document.getElementById("score2").textContent=0;
-
- snake1=[]; snake2=[];
- for(let i=0;i<5;i++){
-  snake1.push({x:5*grid-i*grid,y:5*grid});
-  snake2.push({x:5*grid-i*grid,y:10*grid});
- }
-
- dx1=grid; dy1=0;
- dx2=grid; dy2=0;
-
- food=safeSpawn();
- paused=false; running=true;
- loop=setInterval(draw,getSpeed());
-}
-
-function togglePause(){
- if(running) paused=!paused;
+function spawnFood(){
+ food={
+  x:Math.floor(Math.random()*20),
+  y:Math.floor(Math.random()*20)
+ };
 }
 
 function draw(){
  if(paused) return;
 
- ctx.fillStyle="#163816";
- ctx.fillRect(0,0,canvas.width,canvas.height);
+ ctx.fillStyle="#003300";
+ ctx.fillRect(0,0,300,300);
 
- ctx.fillStyle="#dff";
- ctx.beginPath();
- ctx.arc(food.x+8,food.y+8,5,0,Math.PI*2);
- ctx.fill();
+ ctx.fillStyle="#fff";
+ ctx.fillRect(food.x*g,food.y*g,g,g);
 
- snake1.forEach((s,i)=>{
-  ctx.fillStyle=i===0?"#fff":"#9dff9d";
-  ctx.fillRect(s.x,s.y,grid,grid);
+ let head={x:snake[0].x+dx,y:snake[0].y+dy};
+
+ if(head.x<0||head.y<0||head.x>=20||head.y>=20){
+  gameOver();return;
+ }
+
+ snake.unshift(head);
+
+ if(head.x===food.x&&head.y===food.y){
+  score++;
+  if(soundOn) eatSound.play();
+  spawnFood();
+  if(speed>90){
+   speed-=5;
+   clearInterval(run);
+   run=setInterval(draw,speed);
+  }
+ }else snake.pop();
+
+ ctx.fillStyle="#0f0";
+ snake.forEach((b,i)=>{
+  ctx.beginPath();
+  ctx.arc(b.x*g+7,b.y*g+7,i===0?8:6,0,Math.PI*2);
+  ctx.fill();
  });
- snake2.forEach((s,i)=>{
-  ctx.fillStyle=i===0?"#fff":"#ff9d9d";
-  ctx.fillRect(s.x,s.y,grid,grid);
- });
 
- let h1={x:snake1[0].x+dx1,y:snake1[0].y+dy1};
- let h2={x:snake2[0].x+dx2,y:snake2[0].y+dy2};
-
- if(hit(h1,snake1)||wall(h1)) return endGame();
- if(hit(h2,snake2)||wall(h2)) return endGame();
-
- snake1.unshift(h1);
- snake2.unshift(h2);
-
- if(h1.x===food.x&&h1.y===food.y){score1++;food=safeSpawn();}
- else snake1.pop();
-
- if(h2.x===food.x&&h2.y===food.y){score2++;food=safeSpawn();}
- else snake2.pop();
-
- document.getElementById("score1").textContent=score1;
- document.getElementById("score2").textContent=score2;
+ document.getElementById("score").innerText=score;
 }
 
-function hit(head,snake){
- return snake.some((s,i)=>i>0&&s.x===head.x&&s.y===head.y);
-}
-function wall(h){
- return h.x<0||h.y<0||h.x>=canvas.width||h.y>=canvas.height;
-}
-
-function endGame(){
- clearInterval(loop);
- running=false;
- document.getElementById("finalScore1").textContent=score1;
- document.getElementById("finalScore2").textContent=score2;
- let high=Math.max(score1,score2,localStorage.getItem("highScore")||0);
+function gameOver(){
+ clearInterval(run);
+ if(soundOn) overSound.play();
+ let high=Math.max(score,localStorage.getItem("highScore")||0);
  localStorage.setItem("highScore",high);
- highEl.textContent=high;
- document.getElementById("gameOver").style.display="flex";
+ document.getElementById("high").innerText=high;
+ document.getElementById("over").style.display="flex";
 }
 
-function setDirP1(x,y){
- if((x!==0&&dx1===0)||(y!==0&&dy1===0)){dx1=x*grid;dy1=y*grid;}
-}
-function setDirP2(x,y){
- if((x!==0&&dx2===0)||(y!==0&&dy2===0)){dx2=x*grid;dy2=y*grid;}
+function dir(x,y){
+ if(dx!==-x||dy!==-y){dx=x;dy=y}
 }
 
+// Keyboard
 document.addEventListener("keydown",e=>{
- if(e.key==="ArrowUp") setDirP1(0,-1);
- if(e.key==="ArrowDown") setDirP1(0,1);
- if(e.key==="ArrowLeft") setDirP1(-1,0);
- if(e.key==="ArrowRight") setDirP1(1,0);
- if(e.key==="w") setDirP2(0,-1);
- if(e.key==="s") setDirP2(0,1);
- if(e.key==="a") setDirP2(-1,0);
- if(e.key==="d") setDirP2(1,0);
+ if(e.key==="ArrowUp")dir(0,-1);
+ if(e.key==="ArrowDown")dir(0,1);
+ if(e.key==="ArrowLeft")dir(-1,0);
+ if(e.key==="ArrowRight")dir(1,0);
 });
+
+// Swipe (mobile)
+let sx,sy;
+c.addEventListener("touchstart",e=>{
+ sx=e.touches[0].clientX;
+ sy=e.touches[0].clientY;
+});
+c.addEventListener("touchend",e=>{
+ let dxm=e.changedTouches[0].clientX-sx;
+ let dym=e.changedTouches[0].clientY-sy;
+ if(Math.abs(dxm)>Math.abs(dym)){
+  if(dxm>0)dir(1,0); else dir(-1,0);
+ }else{
+  if(dym>0)dir(0,1); else dir(0,-1);
+ }
+});
+
+// PWA
+if("serviceWorker" in navigator){
+ navigator.serviceWorker.register("service-worker.js");
+}
 </script>
 </body>
 </html>
