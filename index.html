@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="en">
+<html>
 <head>
 <meta charset="UTF-8">
-<title>Classic Snake</title>
+<title>Classic Snake+</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <link rel="manifest" href="manifest.json">
 
@@ -23,6 +23,7 @@ body{
   border-radius:16px;
   box-shadow:0 0 25px #0f0;
   text-align:center;
+  width:340px;
 }
 canvas{
   background:#003300;
@@ -32,10 +33,15 @@ canvas{
 }
 button,select{
   margin:4px;
-  padding:6px 12px;
+  padding:6px 10px;
   background:#000;
   color:#0f0;
   border:1px solid #0f0;
+}
+.panel{
+  border:1px solid #0f0;
+  padding:6px;
+  margin-bottom:6px;
 }
 .popup{
   position:absolute;
@@ -47,38 +53,50 @@ button,select{
 }
 .popup div{
   background:#081808;
-  padding:20px;
+  padding:18px;
   border:2px solid #0f0;
   border-radius:12px;
+}
+.controls{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:4px;
+  margin-top:8px;
 }
 </style>
 </head>
 
 <body>
 <div class="box">
-<h3>Classic Snake</h3>
+<h3>Classic Snake+</h3>
+
+<div class="panel">
+Difficulty:
+<select id="level">
+  <option value="easy">Easy</option>
+  <option value="medium">Medium</option>
+  <option value="hard">Hard</option>
+</select>
+<button onclick="toggleSound()">🔊</button>
+<button onclick="resetHigh()">Reset High</button>
+</div>
 
 <p>
 Score: <span id="score">0</span> |
 High: <span id="high">0</span>
 </p>
 
-<select id="level">
-<option value="easy">Easy</option>
-<option value="medium">Medium</option>
-<option value="hard">Hard</option>
-</select><br>
-
-<button onclick="start()">Start</button>
-<button onclick="pause()">Pause</button>
-<button onclick="toggleSound()">🔊</button>
+<button onclick="startGame()">Start</button>
+<button onclick="pauseGame()">Pause</button>
 
 <div style="position:relative">
 <canvas id="c" width="300" height="300"></canvas>
 <div class="popup" id="over">
   <div>
     <h3>GAME OVER</h3>
-    <button onclick="start()">Restart</button>
+    <p>Final: <span id="final"></span></p>
+    <p>High: <span id="finalHigh"></span></p>
+    <button onclick="startGame()">Restart</button>
   </div>
 </div>
 </div>
@@ -87,44 +105,60 @@ High: <span id="high">0</span>
 <script>
 const c=document.getElementById("c");
 const ctx=c.getContext("2d");
-const g=15;
-let snake,food,dx,dy,run,paused=false,score=0,speed=200;
-let soundOn=true;
+const g=15, cells=20;
 
-const eatSound=new Audio("https://assets.mixkit.co/active_storage/sfx/2568/2568-preview.mp3");
-const overSound=new Audio("https://assets.mixkit.co/active_storage/sfx/2220/2220-preview.mp3");
+let snake,food,dx,dy,loop;
+let paused=false, score=0, speed=200;
+let obstacles=[], soundOn=true;
+
+const eat=new Audio("https://assets.mixkit.co/active_storage/sfx/2568/2568-preview.mp3");
+const over=new Audio("https://assets.mixkit.co/active_storage/sfx/2220/2220-preview.mp3");
 
 document.getElementById("high").innerText=
  localStorage.getItem("highScore")||0;
-
-function toggleSound(){
- soundOn=!soundOn;
-}
 
 function getSpeed(){
  const l=document.getElementById("level").value;
  return l==="easy"?220:l==="medium"?170:130;
 }
 
-function start(){
- clearInterval(run);
- document.getElementById("over").style.display="none";
- score=0;
- speed=getSpeed();
- snake=[{x:5,y:5},{x:4,y:5},{x:3,y:5}];
- dx=1;dy=0;
- spawnFood();
- paused=false;
- run=setInterval(draw,speed);
+function toggleSound(){ soundOn=!soundOn; }
+
+function resetHigh(){
+ localStorage.setItem("highScore",0);
+ document.getElementById("high").innerText=0;
 }
 
-function pause(){ paused=!paused }
+function startGame(){
+ clearInterval(loop);
+ document.getElementById("over").style.display="none";
+
+ score=0;
+ speed=getSpeed();
+ paused=false;
+
+ snake=[{x:5,y:5},{x:4,y:5},{x:3,y:5}];
+ dx=1; dy=0;
+ obstacles=[];
+ spawnFood();
+
+ loop=setInterval(draw,speed);
+}
+
+function pauseGame(){ paused=!paused; }
 
 function spawnFood(){
  food={
-  x:Math.floor(Math.random()*20),
-  y:Math.floor(Math.random()*20)
+  x:Math.floor(Math.random()*cells),
+  y:Math.floor(Math.random()*cells)
  };
+}
+
+function addObstacle(){
+ obstacles.push({
+  x:Math.floor(Math.random()*cells),
+  y:Math.floor(Math.random()*cells)
+ });
 }
 
 function draw(){
@@ -133,25 +167,40 @@ function draw(){
  ctx.fillStyle="#003300";
  ctx.fillRect(0,0,300,300);
 
+ // food
  ctx.fillStyle="#fff";
  ctx.fillRect(food.x*g,food.y*g,g,g);
 
+ // obstacles
+ ctx.fillStyle="#555";
+ obstacles.forEach(o=>{
+  ctx.fillRect(o.x*g,o.y*g,g,g);
+ });
+
  let head={x:snake[0].x+dx,y:snake[0].y+dy};
 
- if(head.x<0||head.y<0||head.x>=20||head.y>=20){
-  gameOver();return;
+ if(
+  head.x<0||head.y<0||
+  head.x>=cells||head.y>=cells||
+  snake.some(b=>b.x===head.x&&b.y===head.y)||
+  obstacles.some(o=>o.x===head.x&&o.y===head.y)
+ ){
+  gameOver(); return;
  }
 
  snake.unshift(head);
 
  if(head.x===food.x&&head.y===food.y){
   score++;
-  if(soundOn) eatSound.play();
+  if(soundOn) eat.play();
   spawnFood();
+
+  if(score>=5 && obstacles.length<3) addObstacle();
+
   if(speed>90){
    speed-=5;
-   clearInterval(run);
-   run=setInterval(draw,speed);
+   clearInterval(loop);
+   loop=setInterval(draw,speed);
   }
  }else snake.pop();
 
@@ -166,40 +215,27 @@ function draw(){
 }
 
 function gameOver(){
- clearInterval(run);
- if(soundOn) overSound.play();
+ clearInterval(loop);
+ if(soundOn) over.play();
+
  let high=Math.max(score,localStorage.getItem("highScore")||0);
  localStorage.setItem("highScore",high);
+
+ document.getElementById("final").innerText=score;
+ document.getElementById("finalHigh").innerText=high;
  document.getElementById("high").innerText=high;
  document.getElementById("over").style.display="flex";
 }
 
 function dir(x,y){
- if(dx!==-x||dy!==-y){dx=x;dy=y}
+ if(dx!==-x||dy!==-y){ dx=x; dy=y; }
 }
 
-// Keyboard
 document.addEventListener("keydown",e=>{
  if(e.key==="ArrowUp")dir(0,-1);
  if(e.key==="ArrowDown")dir(0,1);
  if(e.key==="ArrowLeft")dir(-1,0);
  if(e.key==="ArrowRight")dir(1,0);
-});
-
-// Swipe (mobile)
-let sx,sy;
-c.addEventListener("touchstart",e=>{
- sx=e.touches[0].clientX;
- sy=e.touches[0].clientY;
-});
-c.addEventListener("touchend",e=>{
- let dxm=e.changedTouches[0].clientX-sx;
- let dym=e.changedTouches[0].clientY-sy;
- if(Math.abs(dxm)>Math.abs(dym)){
-  if(dxm>0)dir(1,0); else dir(-1,0);
- }else{
-  if(dym>0)dir(0,1); else dir(0,-1);
- }
 });
 
 // PWA
