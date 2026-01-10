@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <title>Classic Snake+</title>
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <link rel="manifest" href="manifest.json">
 
 <style>
@@ -38,11 +38,6 @@ button,select{
   color:#0f0;
   border:1px solid #0f0;
 }
-.panel{
-  border:1px solid #0f0;
-  padding:6px;
-  margin-bottom:6px;
-}
 .popup{
   position:absolute;
   inset:0;
@@ -58,20 +53,18 @@ button,select{
   border-radius:12px;
 }
 
-/* BIG MOBILE CONTROLS */
+/* MOBILE CONTROLS */
 .controls{
   display:grid;
   grid-template-columns:repeat(3,1fr);
-  gap:10px;
+  gap:12px;
   margin-top:14px;
 }
 .controls button{
-  font-size:26px;
-  padding:14px;
+  font-size:28px;
+  padding:16px;
   border-radius:12px;
-}
-.fullscreen{
-  margin-top:6px;
+  touch-action:manipulation;
 }
 </style>
 </head>
@@ -80,46 +73,34 @@ button,select{
 <div class="box">
 <h3>Classic Snake+</h3>
 
-<div class="panel">
-Difficulty:
-<select id="level">
-  <option value="easy">Easy</option>
-  <option value="medium">Medium</option>
-  <option value="hard">Hard</option>
-</select>
-<button onclick="resetHigh()">Reset High</button>
-</div>
-
 <p>
 Score: <span id="score">0</span> |
 High: <span id="high">0</span>
 </p>
 
 <button onclick="startGame()">Start</button>
-<button onclick="pauseGame()">Pause</button>
-<button class="fullscreen" onclick="toggleFull()">Fullscreen</button>
+<button onclick="togglePause()">Pause</button>
 
 <div style="position:relative">
 <canvas id="c" width="320" height="320"></canvas>
 <div class="popup" id="over">
   <div>
     <h3>GAME OVER</h3>
-    <p>Final Score: <span id="final"></span></p>
-    <p>High Score: <span id="finalHigh"></span></p>
+    <p>Score: <span id="final"></span></p>
     <button onclick="startGame()">Restart</button>
   </div>
 </div>
 </div>
 
-<!-- BIG TOUCH ARROWS -->
+<!-- TOUCH ARROWS -->
 <div class="controls">
   <div></div>
-  <button onclick="dir(0,-1)">⬆️</button>
+  <button data-x="0" data-y="-1">⬆️</button>
   <div></div>
 
-  <button onclick="dir(-1,0)">⬅️</button>
-  <button onclick="dir(0,1)">⬇️</button>
-  <button onclick="dir(1,0)">➡️</button>
+  <button data-x="-1" data-y="0">⬅️</button>
+  <button data-x="0" data-y="1">⬇️</button>
+  <button data-x="1" data-y="0">➡️</button>
 </div>
 
 </div>
@@ -127,54 +108,34 @@ High: <span id="high">0</span>
 <script>
 const c=document.getElementById("c");
 const ctx=c.getContext("2d");
-const g=16, cells=20;
+const grid=16, cells=20;
 
-let snake,food,dx,dy,loop;
-let paused=false, score=0, speed=200;
-let obstacles=[];
+let snake, food;
+let dx=1, dy=0;
+let nextDx=1, nextDy=0;
+let loop, paused=false;
+let score=0, speed=200;
+let canTurn=true;
 
 document.getElementById("high").innerText=
  localStorage.getItem("highScore")||0;
 
-function vibrate(){
- if(navigator.vibrate) navigator.vibrate(20);
-}
-
-function toggleFull(){
- if(!document.fullscreenElement){
-  document.documentElement.requestFullscreen();
- }else{
-  document.exitFullscreen();
- }
-}
-
-function getSpeed(){
- const l=document.getElementById("level").value;
- return l==="easy"?220:l==="medium"?170:130;
-}
-
-function resetHigh(){
- localStorage.setItem("highScore",0);
- document.getElementById("high").innerText=0;
-}
-
+// ---------- GAME ----------
 function startGame(){
  clearInterval(loop);
  document.getElementById("over").style.display="none";
 
- score=0;
- speed=getSpeed();
- paused=false;
-
  snake=[{x:6,y:6},{x:5,y:6},{x:4,y:6}];
  dx=1; dy=0;
- obstacles=[];
+ nextDx=1; nextDy=0;
+ score=0;
+ paused=false;
  spawnFood();
 
- loop=setInterval(draw,speed);
+ loop=setInterval(update,speed);
 }
 
-function pauseGame(){ paused=!paused; }
+function togglePause(){ paused=!paused; }
 
 function spawnFood(){
  food={
@@ -183,57 +144,45 @@ function spawnFood(){
  };
 }
 
-function addObstacle(){
- obstacles.push({
-  x:Math.floor(Math.random()*cells),
-  y:Math.floor(Math.random()*cells)
- });
-}
-
-function draw(){
+function update(){
  if(paused) return;
 
- ctx.fillStyle="#003300";
- ctx.fillRect(0,0,320,320);
-
- ctx.fillStyle="#fff";
- ctx.fillRect(food.x*g,food.y*g,g,g);
-
- ctx.fillStyle="#555";
- obstacles.forEach(o=>{
-  ctx.fillRect(o.x*g,o.y*g,g,g);
- });
+ canTurn=true;
+ dx=nextDx; dy=nextDy;
 
  let head={x:snake[0].x+dx,y:snake[0].y+dy};
 
  if(
   head.x<0||head.y<0||
   head.x>=cells||head.y>=cells||
-  snake.some(b=>b.x===head.x&&b.y===head.y)||
-  obstacles.some(o=>o.x===head.x&&o.y===head.y)
+  snake.some(s=>s.x===head.x&&s.y===head.y)
  ){
   gameOver(); return;
  }
 
  snake.unshift(head);
 
- if(head.x===food.x&&head.y===food.y){
+ if(head.x===food.x && head.y===food.y){
   score++;
   spawnFood();
+ }else{
+  snake.pop();
+ }
 
-  if(score>=5 && obstacles.length<3) addObstacle();
+ draw();
+}
 
-  if(speed>90){
-   speed-=5;
-   clearInterval(loop);
-   loop=setInterval(draw,speed);
-  }
- }else snake.pop();
+function draw(){
+ ctx.fillStyle="#003300";
+ ctx.fillRect(0,0,320,320);
+
+ ctx.fillStyle="#fff";
+ ctx.fillRect(food.x*grid,food.y*grid,grid,grid);
 
  ctx.fillStyle="#0f0";
  snake.forEach((b,i)=>{
   ctx.beginPath();
-  ctx.arc(b.x*g+8,b.y*g+8,i===0?8:6,0,Math.PI*2);
+  ctx.arc(b.x*grid+8,b.y*grid+8,i===0?8:6,0,Math.PI*2);
   ctx.fill();
  });
 
@@ -244,27 +193,36 @@ function gameOver(){
  clearInterval(loop);
  let high=Math.max(score,localStorage.getItem("highScore")||0);
  localStorage.setItem("highScore",high);
-
- document.getElementById("final").innerText=score;
- document.getElementById("finalHigh").innerText=high;
  document.getElementById("high").innerText=high;
+ document.getElementById("final").innerText=score;
  document.getElementById("over").style.display="flex";
 }
 
-function dir(x,y){
- if(dx!==-x||dy!==-y){
-  dx=x; dy=y;
-  vibrate();
- }
+// ---------- CONTROLS ----------
+function setDirection(x,y){
+ if(!canTurn) return;
+ if(x===-dx && y===-dy) return;
+ nextDx=x; nextDy=y;
+ canTurn=false;
 }
 
+// keyboard
 document.addEventListener("keydown",e=>{
- if(e.key==="ArrowUp")dir(0,-1);
- if(e.key==="ArrowDown")dir(0,1);
- if(e.key==="ArrowLeft")dir(-1,0);
- if(e.key==="ArrowRight")dir(1,0);
+ if(e.key==="ArrowUp")setDirection(0,-1);
+ if(e.key==="ArrowDown")setDirection(0,1);
+ if(e.key==="ArrowLeft")setDirection(-1,0);
+ if(e.key==="ArrowRight")setDirection(1,0);
 });
 
+// touch buttons
+document.querySelectorAll(".controls button").forEach(btn=>{
+ btn.addEventListener("touchstart",e=>{
+  e.preventDefault();
+  setDirection(+btn.dataset.x,+btn.dataset.y);
+ },{passive:false});
+});
+
+// PWA
 if("serviceWorker" in navigator){
  navigator.serviceWorker.register("service-worker.js");
 }
