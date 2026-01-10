@@ -23,12 +23,12 @@ body{
   border-radius:16px;
   box-shadow:0 0 25px #0f0;
   text-align:center;
-  width:340px;
+  width:360px;
 }
 canvas{
   background:#003300;
-  width:300px;
-  height:300px;
+  width:320px;
+  height:320px;
   border-radius:10px;
 }
 button,select{
@@ -57,11 +57,21 @@ button,select{
   border:2px solid #0f0;
   border-radius:12px;
 }
+
+/* BIG MOBILE CONTROLS */
 .controls{
   display:grid;
   grid-template-columns:repeat(3,1fr);
-  gap:4px;
-  margin-top:8px;
+  gap:10px;
+  margin-top:14px;
+}
+.controls button{
+  font-size:26px;
+  padding:14px;
+  border-radius:12px;
+}
+.fullscreen{
+  margin-top:6px;
 }
 </style>
 </head>
@@ -77,7 +87,6 @@ Difficulty:
   <option value="medium">Medium</option>
   <option value="hard">Hard</option>
 </select>
-<button onclick="toggleSound()">🔊</button>
 <button onclick="resetHigh()">Reset High</button>
 </div>
 
@@ -88,41 +97,61 @@ High: <span id="high">0</span>
 
 <button onclick="startGame()">Start</button>
 <button onclick="pauseGame()">Pause</button>
+<button class="fullscreen" onclick="toggleFull()">Fullscreen</button>
 
 <div style="position:relative">
-<canvas id="c" width="300" height="300"></canvas>
+<canvas id="c" width="320" height="320"></canvas>
 <div class="popup" id="over">
   <div>
     <h3>GAME OVER</h3>
-    <p>Final: <span id="final"></span></p>
-    <p>High: <span id="finalHigh"></span></p>
+    <p>Final Score: <span id="final"></span></p>
+    <p>High Score: <span id="finalHigh"></span></p>
     <button onclick="startGame()">Restart</button>
   </div>
 </div>
 </div>
+
+<!-- BIG TOUCH ARROWS -->
+<div class="controls">
+  <div></div>
+  <button onclick="dir(0,-1)">⬆️</button>
+  <div></div>
+
+  <button onclick="dir(-1,0)">⬅️</button>
+  <button onclick="dir(0,1)">⬇️</button>
+  <button onclick="dir(1,0)">➡️</button>
+</div>
+
 </div>
 
 <script>
 const c=document.getElementById("c");
 const ctx=c.getContext("2d");
-const g=15, cells=20;
+const g=16, cells=20;
 
 let snake,food,dx,dy,loop;
 let paused=false, score=0, speed=200;
-let obstacles=[], soundOn=true;
-
-const eat=new Audio("https://assets.mixkit.co/active_storage/sfx/2568/2568-preview.mp3");
-const over=new Audio("https://assets.mixkit.co/active_storage/sfx/2220/2220-preview.mp3");
+let obstacles=[];
 
 document.getElementById("high").innerText=
  localStorage.getItem("highScore")||0;
+
+function vibrate(){
+ if(navigator.vibrate) navigator.vibrate(20);
+}
+
+function toggleFull(){
+ if(!document.fullscreenElement){
+  document.documentElement.requestFullscreen();
+ }else{
+  document.exitFullscreen();
+ }
+}
 
 function getSpeed(){
  const l=document.getElementById("level").value;
  return l==="easy"?220:l==="medium"?170:130;
 }
-
-function toggleSound(){ soundOn=!soundOn; }
 
 function resetHigh(){
  localStorage.setItem("highScore",0);
@@ -137,7 +166,7 @@ function startGame(){
  speed=getSpeed();
  paused=false;
 
- snake=[{x:5,y:5},{x:4,y:5},{x:3,y:5}];
+ snake=[{x:6,y:6},{x:5,y:6},{x:4,y:6}];
  dx=1; dy=0;
  obstacles=[];
  spawnFood();
@@ -165,13 +194,11 @@ function draw(){
  if(paused) return;
 
  ctx.fillStyle="#003300";
- ctx.fillRect(0,0,300,300);
+ ctx.fillRect(0,0,320,320);
 
- // food
  ctx.fillStyle="#fff";
  ctx.fillRect(food.x*g,food.y*g,g,g);
 
- // obstacles
  ctx.fillStyle="#555";
  obstacles.forEach(o=>{
   ctx.fillRect(o.x*g,o.y*g,g,g);
@@ -192,7 +219,6 @@ function draw(){
 
  if(head.x===food.x&&head.y===food.y){
   score++;
-  if(soundOn) eat.play();
   spawnFood();
 
   if(score>=5 && obstacles.length<3) addObstacle();
@@ -207,7 +233,7 @@ function draw(){
  ctx.fillStyle="#0f0";
  snake.forEach((b,i)=>{
   ctx.beginPath();
-  ctx.arc(b.x*g+7,b.y*g+7,i===0?8:6,0,Math.PI*2);
+  ctx.arc(b.x*g+8,b.y*g+8,i===0?8:6,0,Math.PI*2);
   ctx.fill();
  });
 
@@ -216,8 +242,6 @@ function draw(){
 
 function gameOver(){
  clearInterval(loop);
- if(soundOn) over.play();
-
  let high=Math.max(score,localStorage.getItem("highScore")||0);
  localStorage.setItem("highScore",high);
 
@@ -228,7 +252,10 @@ function gameOver(){
 }
 
 function dir(x,y){
- if(dx!==-x||dy!==-y){ dx=x; dy=y; }
+ if(dx!==-x||dy!==-y){
+  dx=x; dy=y;
+  vibrate();
+ }
 }
 
 document.addEventListener("keydown",e=>{
@@ -238,7 +265,6 @@ document.addEventListener("keydown",e=>{
  if(e.key==="ArrowRight")dir(1,0);
 });
 
-// PWA
 if("serviceWorker" in navigator){
  navigator.serviceWorker.register("service-worker.js");
 }
