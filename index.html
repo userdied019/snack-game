@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>Classic Snake+</title>
+<title>Classic Snake</title>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <link rel="manifest" href="manifest.json">
 
@@ -21,7 +21,7 @@ body{
   background:#081808;
   padding:14px;
   border-radius:16px;
-  box-shadow:0 0 25px #0f0;
+  box-shadow:0 0 20px #0f0;
   text-align:center;
   width:360px;
 }
@@ -31,12 +31,19 @@ canvas{
   height:320px;
   border-radius:10px;
 }
-button,select{
-  margin:4px;
-  padding:6px 10px;
+button{
   background:#000;
   color:#0f0;
-  border:1px solid #0f0;
+  border:2px solid #0f0;
+  border-radius:12px;
+  font-size:26px;
+  padding:14px;
+}
+.controls{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:12px;
+  margin-top:16px;
 }
 .popup{
   position:absolute;
@@ -52,26 +59,12 @@ button,select{
   border:2px solid #0f0;
   border-radius:12px;
 }
-
-/* MOBILE CONTROLS */
-.controls{
-  display:grid;
-  grid-template-columns:repeat(3,1fr);
-  gap:12px;
-  margin-top:14px;
-}
-.controls button{
-  font-size:28px;
-  padding:16px;
-  border-radius:12px;
-  touch-action:manipulation;
-}
 </style>
 </head>
 
 <body>
 <div class="box">
-<h3>Classic Snake+</h3>
+<h3>Classic Snake</h3>
 
 <p>
 Score: <span id="score">0</span> |
@@ -79,10 +72,10 @@ High: <span id="high">0</span>
 </p>
 
 <button onclick="startGame()">Start</button>
-<button onclick="togglePause()">Pause</button>
+<button onclick="pauseGame()">Pause</button>
 
 <div style="position:relative">
-<canvas id="c" width="320" height="320"></canvas>
+<canvas id="game" width="320" height="320"></canvas>
 <div class="popup" id="over">
   <div>
     <h3>GAME OVER</h3>
@@ -92,42 +85,39 @@ High: <span id="high">0</span>
 </div>
 </div>
 
-<!-- TOUCH ARROWS -->
+<!-- ONLY ARROW BUTTONS -->
 <div class="controls">
   <div></div>
-  <button data-x="0" data-y="-1">⬆️</button>
+  <button id="up">⬆️</button>
   <div></div>
 
-  <button data-x="-1" data-y="0">⬅️</button>
-  <button data-x="0" data-y="1">⬇️</button>
-  <button data-x="1" data-y="0">➡️</button>
+  <button id="left">⬅️</button>
+  <button id="down">⬇️</button>
+  <button id="right">➡️</button>
 </div>
 
 </div>
 
 <script>
-const c=document.getElementById("c");
-const ctx=c.getContext("2d");
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
 const grid=16, cells=20;
 
 let snake, food;
 let dx=1, dy=0;
-let nextDx=1, nextDy=0;
-let loop, paused=false;
-let score=0, speed=200;
-let canTurn=true;
+let score=0, loop;
+let paused=false;
+let speed=240; // SLOW START (easy)
 
-document.getElementById("high").innerText=
- localStorage.getItem("highScore")||0;
+document.getElementById("high").innerText =
+ localStorage.getItem("highScore") || 0;
 
-// ---------- GAME ----------
 function startGame(){
  clearInterval(loop);
  document.getElementById("over").style.display="none";
 
  snake=[{x:6,y:6},{x:5,y:6},{x:4,y:6}];
  dx=1; dy=0;
- nextDx=1; nextDy=0;
  score=0;
  paused=false;
  spawnFood();
@@ -135,7 +125,7 @@ function startGame(){
  loop=setInterval(update,speed);
 }
 
-function togglePause(){ paused=!paused; }
+function pauseGame(){ paused=!paused; }
 
 function spawnFood(){
  food={
@@ -146,9 +136,6 @@ function spawnFood(){
 
 function update(){
  if(paused) return;
-
- canTurn=true;
- dx=nextDx; dy=nextDy;
 
  let head={x:snake[0].x+dx,y:snake[0].y+dy};
 
@@ -162,7 +149,7 @@ function update(){
 
  snake.unshift(head);
 
- if(head.x===food.x && head.y===food.y){
+ if(head.x===food.x&&head.y===food.y){
   score++;
   spawnFood();
  }else{
@@ -198,31 +185,27 @@ function gameOver(){
  document.getElementById("over").style.display="flex";
 }
 
-// ---------- CONTROLS ----------
-function setDirection(x,y){
- if(!canTurn) return;
+/* SIMPLE ARROW LOGIC (FORGIVING) */
+function setDir(x,y){
  if(x===-dx && y===-dy) return;
- nextDx=x; nextDy=y;
- canTurn=false;
+ dx=x; dy=y;
 }
 
-// keyboard
+/* BUTTON EVENTS (EASY PRESS & HOLD) */
+up.onmousedown = up.ontouchstart = ()=>setDir(0,-1);
+down.onmousedown = down.ontouchstart = ()=>setDir(0,1);
+left.onmousedown = left.ontouchstart = ()=>setDir(-1,0);
+right.onmousedown = right.ontouchstart = ()=>setDir(1,0);
+
+/* KEYBOARD */
 document.addEventListener("keydown",e=>{
- if(e.key==="ArrowUp")setDirection(0,-1);
- if(e.key==="ArrowDown")setDirection(0,1);
- if(e.key==="ArrowLeft")setDirection(-1,0);
- if(e.key==="ArrowRight")setDirection(1,0);
+ if(e.key==="ArrowUp")setDir(0,-1);
+ if(e.key==="ArrowDown")setDir(0,1);
+ if(e.key==="ArrowLeft")setDir(-1,0);
+ if(e.key==="ArrowRight")setDir(1,0);
 });
 
-// touch buttons
-document.querySelectorAll(".controls button").forEach(btn=>{
- btn.addEventListener("touchstart",e=>{
-  e.preventDefault();
-  setDirection(+btn.dataset.x,+btn.dataset.y);
- },{passive:false});
-});
-
-// PWA
+/* PWA */
 if("serviceWorker" in navigator){
  navigator.serviceWorker.register("service-worker.js");
 }
